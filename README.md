@@ -15,23 +15,26 @@ Nenhum dado é de paciente real. Os dados (`output/`) e o binário do Synthea n�
 ### Requisitos
 
 - Java 17 ou superior
-- `synthea-with-dependencies.jar` na raiz do projeto, baixado da [página de releases do Synthea](https://github.com/synthetichealth/synthea/releases)
+- `curl` e `sha256sum`. O script baixa o Synthea sozinho na primeira execução.
 
 ### Gerando os dados
 
 ```bash
-java -jar synthea-with-dependencies.jar -s 42 -p 100 Massachusetts
+data_generator/generate.sh
 ```
 
-### Execução atual
+A geração leva cerca de 30 segundos e grava em `output/`. Rodar de novo produz exatamente os mesmos arquivos. Detalhes em [data_generator/README.md](data_generator/README.md).
+
+### Parâmetros
 
 | Parâmetro | Valor |
 |---|---|
-| Versão do Synthea | `v3.4.0` |
+| Versão do Synthea | `v4.0.0` |
 | Seed | `42` |
+| Data de referência | 2026-11-28 |
 | Estado | Massachusetts |
 | Histórico | 10 anos |
 | Módulos | todos |
-| Pacientes | 112 |
+| Pacientes | 113 |
 
-O pedido foi de 100 pacientes vivos. O Synthea também exporta os que morreram durante a simulação, por isso saem 112. Os parâmetros completos ficam em `output/metadata/*.json`.
+O pedido é de 100 pacientes vivos. O Synthea também exporta os que morreram durante a simulação, por isso saem 113. Os parâmetros completos ficam em `output/metadata/*.json`.
