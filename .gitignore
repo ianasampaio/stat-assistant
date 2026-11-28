@@ -1,0 +1,17 @@
+# Dados gerados pelo Synthea (regeneráveis, ~370 MB)
+output/
+
+# Binário do Synthea (~200 MB) — baixar separadamente, ver README
+synthea-with-dependencies.jar
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
