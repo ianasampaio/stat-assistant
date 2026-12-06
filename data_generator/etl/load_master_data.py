@@ -45,16 +45,30 @@ def npi(practitioner: dict) -> str:
 
 # --- adapt -------------------------------------------------------------------
 
-def check_config() -> None:
-    """Fail fast on typos between the payer, mapping, profile and reason lists."""
-    payer_names = {p["name"] for p in PAYERS}
-    reason_codes = {r["tiss_code"] for r in DENIAL_REASONS}
+def check_config(
+    payers: list[dict] | None = None,
+    payer_map: dict[str, str] | None = None,
+    denial_profiles: dict[str, dict] | None = None,
+    denial_reasons: list[dict] | None = None,
+) -> None:
+    """Fail fast on typos between the payer, mapping, profile and reason lists.
+
+    Arguments default to the config, read at call time (not as default values,
+    which Python evaluates once at definition), so tests can either pass them
+    or monkeypatch the module.
+    """
+    payers = PAYERS if payers is None else payers
+    payer_map = SYNTHEA_PAYER_MAP if payer_map is None else payer_map
+    denial_profiles = DENIAL_PROFILES if denial_profiles is None else denial_profiles
+    denial_reasons = DENIAL_REASONS if denial_reasons is None else denial_reasons
+    payer_names = {p["name"] for p in payers}
+    reason_codes = {r["tiss_code"] for r in denial_reasons}
     errors = []
-    if unknown := set(SYNTHEA_PAYER_MAP.values()) - payer_names:
+    if unknown := set(payer_map.values()) - payer_names:
         errors.append(f"SYNTHEA_PAYER_MAP points to unknown payers: {sorted(unknown)}")
-    if set(DENIAL_PROFILES) != payer_names:
+    if set(denial_profiles) != payer_names:
         errors.append(f"DENIAL_PROFILES must have exactly one entry per payer: {sorted(payer_names)}")
-    for payer, profile in DENIAL_PROFILES.items():
+    for payer, profile in denial_profiles.items():
         if unknown := set(profile["reason_weights"]) - reason_codes:
             errors.append(f"{payer}: unknown denial reasons {sorted(unknown)}")
         if not 0 <= profile["denial_rate"] < 1:
@@ -72,8 +86,8 @@ def adapt_physicians(practitioners: list[dict], seed: int = SEED) -> list[dict]:
     practitioners = sorted(practitioners, key=npi)
 
     fake = Faker("pt_BR")
-    fake.seed_instance(seed)
-    rng = random.Random(seed)
+    fake.seed_instance(f"{seed}:names")
+    rng = random.Random(f"{seed}:crm")
     crm_numbers = rng.sample(range(10_000, 1_000_000), len(practitioners))
 
     physicians = []
@@ -150,6 +164,13 @@ def load_master_data(
             """,
             links,
         )
+        # INSERT ... SELECT inserts nothing, silently, when a key is not found.
+        # Checked inside the transaction, so a mismatch rolls back the whole load.
+        loaded = cur.execute("SELECT count(*) FROM physician_hospital").fetchone()[0]
+        if loaded != len(links):
+            raise RuntimeError(
+                f"physician_hospital: expected {len(links)} links, inserted {loaded}"
+            )
         cur.executemany(
             "INSERT INTO payer (name, ans_code) VALUES (%(name)s, %(ans_code)s)",
             payers,
