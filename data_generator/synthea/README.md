@@ -1,4 +1,4 @@
-# data_generator
+# data_generator/synthea
 
 Gera a base sintética do stat-assistant com o [Synthea](https://github.com/synthetichealth/synthea).
 
@@ -7,8 +7,8 @@ Gera a base sintética do stat-assistant com o [Synthea](https://github.com/synt
 ## Uso
 
 ```bash
-data_generator/generate.sh                     # grava em ./output
-OUTPUT_DIR=/outro/caminho data_generator/generate.sh
+data_generator/synthea/generate.sh                     # grava em ./output
+OUTPUT_DIR=/outro/caminho data_generator/synthea/generate.sh
 ```
 
 Na primeira execução o script baixa o `synthea-with-dependencies.jar` (cerca de 200 MB) para esta pasta. O jar também não é versionado.
@@ -25,4 +25,4 @@ O script se recusa a gerar por cima de uma base existente. Para regenerar, apagu
 | "Hoje" da simulação | `-r 20261128 -e 20261128`. Sem isso o Synthea usa o instante da execução, e idades e datas mudam a cada rodada. |
 | Ordem de execução | `--generate.thread_pool_size=1`. Com várias threads, alguns campos variam entre execuções (ex.: referência ao local "Patient's Home" saindo como `null`). |
 
-Para mudar qualquer parâmetro, edite as variáveis no topo do `generate.sh`. Qualquer mudança gera uma base diferente, então atualize a tabela de parâmetros do [README principal](../README.md).
+Para mudar qualquer parâmetro, edite as variáveis no topo do `generate.sh`. Qualquer mudança gera uma base diferente, então atualize a tabela de parâmetros do [README principal](../../README.md).

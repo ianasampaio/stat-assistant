@@ -20,10 +20,10 @@ Nenhum dado é de paciente real. Os dados (`output/`) e o binário do Synthea n�
 ### Gerando os dados
 
 ```bash
-data_generator/generate.sh
+data_generator/synthea/generate.sh
 ```
 
-A geração leva cerca de 30 segundos e grava em `output/`. Rodar de novo produz exatamente os mesmos arquivos. Detalhes em [data_generator/README.md](data_generator/README.md).
+A geração leva cerca de 30 segundos e grava em `output/`. Rodar de novo produz exatamente os mesmos arquivos. Detalhes em [data_generator/synthea/README.md](data_generator/synthea/README.md).
 
 ### Parâmetros
 

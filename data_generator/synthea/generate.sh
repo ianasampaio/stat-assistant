@@ -5,8 +5,8 @@
 # Mesmo jar + mesmos parâmetros = mesma base, arquivo por arquivo.
 #
 # Uso:
-#   data_generator/generate.sh            # gera em ./output
-#   OUTPUT_DIR=/tmp/x data_generator/generate.sh
+#   data_generator/synthea/generate.sh            # gera em ./output
+#   OUTPUT_DIR=/tmp/x data_generator/synthea/generate.sh
 
 set -euo pipefail
 
@@ -26,7 +26,7 @@ STATE="Massachusetts"
 
 # --- Caminhos -----------------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(dirname "$SCRIPT_DIR")"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 JAR="${JAR:-$SCRIPT_DIR/synthea-with-dependencies.jar}"
 OUTPUT_DIR="${OUTPUT_DIR:-$REPO_ROOT/output}"
 
