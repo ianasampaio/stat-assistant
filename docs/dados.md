@@ -136,7 +136,59 @@ convênios, glosas, agrupamento de médicos em hospitais.
 
 ## 7. Dicionário de dados (em construção)
 
-As tabelas do banco ainda não existem. Enquanto isso, esta seção lista os **campos de origem** (FHIR) que vão alimentá-las. A coluna "Sensível?" segue as categorias da §8.
+O schema fica em [db/schema.sql](../db/schema.sql). A coluna "Sensível?" segue as categorias da §8. Todo `id` é `integer GENERATED ALWAYS AS IDENTITY`.
+
+### Tabelas do banco
+
+**`physician`**: médicos, um por Practitioner do Synthea.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `id` | integer | Identificador interno | Não |
+| `source_id` | text, único | NPI do Synthea. Só para carga e rastreabilidade: nunca mostrado ao médico nem enviado ao LLM | Quase-identificador |
+| `name` | text | Nome brasileiro gerado pela Faker. **Não é único**: homônimos são possíveis | PII |
+| `crm_number` | text, só dígitos | Número do CRM (fictício) | PII |
+| `crm_state` | char(2), uma das 27 UFs | UF do CRM. `(crm_number, crm_state)` é único | PII |
+
+O assistente nunca identifica um médico pelo nome, e sim pelo `id` que vem no token de acesso. Se um dia houver um perfil que pergunta por outro médico (um gestor, por exemplo), a desambiguação é pelo CRM.
+
+**`hospital`**: hospitais fictícios do `config.py`, sem origem no Synthea.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `id` | integer | Identificador interno | Não |
+| `name` | text, único | Nome do hospital | Não |
+| `cnpj` | char(14), único | CNPJ sem pontuação; aceita o formato alfanumérico | Não |
+
+**`physician_hospital`**: em quais hospitais cada médico atende (sorteio de 1 ou 2 por médico).
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `physician_id` | integer → `physician` | Médico | Não |
+| `hospital_id` | integer → `hospital` | Hospital | Não |
+
+Chave primária `(physician_id, hospital_id)`: o mesmo vínculo não entra duas vezes.
+
+**`payer`**: convênios fictícios, mais "Particular".
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `id` | integer | Identificador interno | Não |
+| `name` | text, único | Nome do convênio | Não |
+| `ans_code` | char(6), único | Registro ANS (fictício); `NULL` só no Particular | Não |
+
+**`denial_reason`**: motivos de glosa da tabela TISS 38.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `id` | integer | Identificador interno | Não |
+| `tiss_code` | text, 4 dígitos, único | Código TISS | Não |
+| `description` | text | Texto oficial da ANS, sem alteração | Não |
+| `denial_type` | text | `administrative` ou `technical` | Não |
+
+### Campos de origem (FHIR) das próximas tabelas
+
+Atendimentos e cobranças ainda não foram carregados. Os campos abaixo são os que vão alimentar essas tabelas.
 
 ### Atendimento (Encounter)
 
@@ -263,10 +315,29 @@ Regras que os dados sempre devem cumprir, verificadas por testes.
 - `EOB.provider` = `Encounter.participant[0].individual` da Claim correspondente.
 - Toda referência a Organization, Location ou Practitioner existe nos arquivos de cadastro.
 
+### Cadastros, garantidas hoje
+
+Pelo banco (restrições do schema):
+- CRM único por UF, com número só de dígitos e UF válida.
+- CNPJ e nome de hospital únicos; um vínculo médico ↔ hospital não se repete.
+- Todo `denial_type` é `administrative` ou `technical`.
+
+Pela carga ([load_master_data.py](../data_generator/etl/load_master_data.py)):
+- A quantidade de vínculos gravados é igual à sorteada; se não for, a carga inteira é desfeita.
+
+Pelos testes ([tests/](../tests/)):
+- Mesma seed, mesmo resultado; a ordem da entrada não muda o resultado.
+- Todo médico tem 1 ou 2 hospitais distintos, todos do `config.py`.
+- O config é consistente: todo plano mapeado aponta para um convênio existente, cada convênio tem um perfil e todo motivo citado num perfil existe.
+
 ### Após a adaptação (a implementar)
 
 - `valor_pago = valor_cobrado − valor_glosado`, por item e no total.
 - Total cobrado do EOB = total da Claim.
+- Soma dos repasses de um item = repasse recalculado com os valores atuais (ver ajustes por recálculo em [decisoes.md](decisoes.md)).
+- Para cada hospital, em qualquer data, existe exatamente uma regra geral vigente: sem sobreposição e sem buracos.
+- Para cada médico em um hospital, existe no máximo uma exceção vigente: sem sobreposição; buracos são permitidos, porque neles vale a regra geral.
+- Uma exceção de repasse só existe para um médico que atende naquele hospital.
 
 ## 10. Limitações conhecidas
 
