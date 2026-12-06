@@ -21,6 +21,7 @@ A partir da raiz do repositório:
 data_generator/synthea/generate.sh                 # 1. bundles FHIR em output/
 docker compose up -d                               #    banco (schema em db/schema.sql)
 .venv/bin/python -m data_generator.etl.load_master_data   # 2. carga
+.venv/bin/pytest                                   # testes da adaptação (sem banco)
 ```
 
 ## Regras do ETL
