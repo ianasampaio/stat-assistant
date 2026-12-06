@@ -1,0 +1,3 @@
+# Exact versions: Faker's name lists change between releases, and so would the generated data.
+Faker==40.69.0
+psycopg[binary]==3.3.9
