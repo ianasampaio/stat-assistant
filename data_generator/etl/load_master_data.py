@@ -14,6 +14,7 @@ import random
 import psycopg
 from faker import Faker
 
+from data_generator.etl import ids
 from data_generator.etl.config import (
     CRM_STATE,
     DATABASE_URL,
@@ -136,53 +137,43 @@ def load_master_data(
 ) -> None:
     """Wipe and reload everything in one transaction: all or nothing.
 
-    RESTART IDENTITY keeps ids stable across runs. CASCADE also wipes every
-    table that references these; that is intended, since all data is
-    generated and reloaded together.
+    Ids are deterministic UUIDs from the natural keys (see ids.py), so they
+    are the same on every run. CASCADE also wipes every table that references
+    these; that is intended, since all data is generated and reloaded together.
+    A link to an unknown physician or hospital gets an id that points nowhere,
+    and the foreign key rejects it.
     """
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute(
-            "TRUNCATE hospital, physician, payer, denial_reason RESTART IDENTITY CASCADE"
-        )
+        cur.execute("TRUNCATE hospital, physician, payer, denial_reason CASCADE")
         cur.executemany(
-            "INSERT INTO hospital (name, cnpj) VALUES (%(name)s, %(cnpj)s)",
-            hospitals,
+            "INSERT INTO hospital (id, name, cnpj) VALUES (%(id)s, %(name)s, %(cnpj)s)",
+            [{"id": ids.hospital_id(h["cnpj"]), **h} for h in hospitals],
         )
         cur.executemany(
             """
-            INSERT INTO physician (source_id, name, crm_number, crm_state)
-            VALUES (%(source_id)s, %(name)s, %(crm_number)s, %(crm_state)s)
+            INSERT INTO physician (id, source_id, name, crm_number, crm_state)
+            VALUES (%(id)s, %(source_id)s, %(name)s, %(crm_number)s, %(crm_state)s)
             """,
-            physicians,
+            [{"id": ids.physician_id(p["source_id"]), **p} for p in physicians],
+        )
+        cur.executemany(
+            "INSERT INTO physician_hospital (physician_id, hospital_id) VALUES (%(physician_id)s, %(hospital_id)s)",
+            [
+                {"physician_id": ids.physician_id(l["source_id"]), "hospital_id": ids.hospital_id(l["cnpj"])}
+                for l in links
+            ],
+        )
+        cur.executemany(
+            "INSERT INTO payer (id, name, ans_code) VALUES (%(id)s, %(name)s, %(ans_code)s)",
+            [{"id": ids.payer_id(p["name"]), **p} for p in payers],
         )
         cur.executemany(
             """
-            INSERT INTO physician_hospital (physician_id, hospital_id)
-            SELECT p.id, h.id
-            FROM physician p, hospital h
-            WHERE p.source_id = %(source_id)s AND h.cnpj = %(cnpj)s
+            INSERT INTO denial_reason (id, tiss_code, description, denial_type)
+            VALUES (%(id)s, %(tiss_code)s, %(description)s, %(denial_type)s)
             """,
-            links,
+            [{"id": ids.denial_reason_id(r["tiss_code"]), **r} for r in denial_reasons],
         )
-        # INSERT ... SELECT inserts nothing, silently, when a key is not found.
-        # Checked inside the transaction, so a mismatch rolls back the whole load.
-        loaded = cur.execute("SELECT count(*) FROM physician_hospital").fetchone()[0]
-        if loaded != len(links):
-            raise RuntimeError(
-                f"physician_hospital: expected {len(links)} links, inserted {loaded}"
-            )
-        cur.executemany(
-            "INSERT INTO payer (name, ans_code) VALUES (%(name)s, %(ans_code)s)",
-            payers,
-        )
-        cur.executemany(
-            """
-            INSERT INTO denial_reason (tiss_code, description, denial_type)
-            VALUES (%(tiss_code)s, %(description)s, %(denial_type)s)
-            """,
-            denial_reasons,
-        )
-
 
 def main() -> None:
     check_config()

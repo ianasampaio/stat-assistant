@@ -1,0 +1,46 @@
+tuss_code,description,price
+10101012,Consulta em consultório (no horário normal ou preestabelecido),150.00
+10101020,Consulta em domicílio,220.00
+10101039,Consulta em pronto socorro,120.00
+10102019,Visita hospitalar (paciente internado),110.00
+20104138,Imunoterapia específica - 30 dias - planejamento técnico,90.00
+20104308,Terapia oncológica - por dia subsequente de tratamento (até o início do próximo ciclo),180.00
+30101794,Sutura de pequenos ferimentos com ou sem desbridamento,140.00
+30204020,Excisão de glândula submandibular,950.00
+30602017,Biópsia incisional de mama,380.00
+30602092,Exérese de nódulo - em mama,700.00
+30602289,Ressecção do linfonodo sentinela / torácica lateral - em mama,800.00
+30711010,Imobilizações não-gessadas (qualquer segmento),120.00
+30713064,Manipulação articular sob anestesia geral,350.00
+30803241,Biópsia transcutânea de pulmão por agulha,650.00
+30902053,Troca valvar,5200.00
+30903025,Revascularização do miocárdio,5800.00
+30909031,Hemodiálise crônica (por sessão),180.00
+30911079,Cateterismo cardíaco E e/ou D com cineangiocoronariografia e ventriculografia,1300.00
+30912105,Implante de stent coronário com ou sem angioplastia por balão concomitante (1 vaso),2600.00
+30913020,Instalação de cateter para monitorização hemodinâmica à beira do leito (Swan-Ganz),600.00
+31003176,Colectomia parcial sem colostomia,2400.00
+31201032,Biópsia prostática - até 8 fragmentos,400.00
+31303269,Implante de dispositivo intra-uterino (DIU) não hormonal - inserção,220.00
+31303331,Implante subdérmico hormonal para contracepção - inserção,200.00
+31303340,Implante subdérmico hormonal para contracepção - remoção,150.00
+31303382,Implante de dispositivo intra-uterino (DIU) não hormonal - remoção,120.00
+31304010,Cirurgia de esterilização feminina (laqueadura tubárica convencional),900.00
+31309020,Aspiração manual intra-uterina (AMIU) pós-abortamento,450.00
+31309054,Cesariana,1100.00
+31309097,Maturação cervical para indução de abortamento ou de trabalho de parto,300.00
+31309127,Parto (via vaginal),1000.00
+31504027,Transplante pulmonar unilateral (receptor),9000.00
+31506011,Transplante renal (receptor e doador vivo ou doador falecido),6500.00
+40201082,Colonoscopia (inclui a retossigmoidoscopia),450.00
+40202666,Colonoscopia com biópsia e/ou citologia,520.00
+40202682,Retossigmoidoscopia flexível com polipectomia,420.00
+40401014,Transfusão (ato médico ambulatorial ou hospitalar),90.00
+40813991,Trombectomia mecânica venosa,2200.00
+41203089,Radioterapia Convencional de Megavoltagem com Acelerador Linear só com Fótons - por campo,250.00
+41301242,Gonioscopia - binocular,45.00
+41301250,Mapeamento de retina (oftalmoscopia indireta) - monocular,70.00
+41301315,Retinografia (só honorário) monocular,60.00
+41301323,Tonometria - binocular,35.00
+41301420,Biomicroscopia de fundo,50.00
+41501144,Tomografia de coerência óptica - monocular,150.00
