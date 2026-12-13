@@ -129,14 +129,29 @@ A diferença entre cobrado e pago **não é glosa**. O valor permitido é sempre
 
 Além disso, `Claim.total` não fecha com a soma dos `item[].net`, nem por Claim nem no agregado. No Synthea original, o valor pago é `EOB.payment.amount`. Na base adaptada, a fonte da verdade da cobrança passa a ser Claim e ClaimResponse (ver [decisoes.md](decisoes.md)).
 
-## 6. Transformações aplicadas (em construção)
+## 6. Transformações aplicadas
 
-O que o script de adaptação muda: códigos TUSS, valores da ANS,
-convênios, glosas, agrupamento de médicos em hospitais.
+Tudo é feito por `python -m data_generator.etl.load_all` (ver [data_generator/README.md](../data_generator/README.md)). Os parâmetros ficam em [config.py](../data_generator/etl/config.py); os motivos de cada escolha, em [decisoes.md](decisoes.md).
 
-## 7. Dicionário de dados (em construção)
+| Etapa | O que muda | Resultado na base atual |
+|---|---|---|
+| Médicos | Nome brasileiro (Faker `pt_BR`) e CRM fictício de SP no lugar do nome e do NPI | 278 médicos, 208 com guias |
+| Hospitais | 3 hospitais fictícios; cada médico atende em 1 ou 2, e cada guia vai para um dos hospitais do médico | 426 vínculos |
+| Convênios | Os 10 planos do Synthea viram 5 convênios fictícios e o Particular, por mapeamento fixo | 6 convênios |
+| Janela | Só atendimentos de 01/01/2021 até a data de referência (28/11/2026) | 2.797 guias |
+| Itens da guia | Consulta pelo `Encounter.class` e procedimentos médicos com código TUSS; o resto sai | 2.681 consultas, 725 procedimentos |
+| Preços | Preço base fictício por TUSS × fator do convênio, em reais | R$ 591.647,50 cobrados |
+| Glosas | Sorteio item a item pelo perfil do convênio, com motivos coerentes com o item | R$ 42.319,96 glosados |
+| Recursos | Parte dos itens glosados é contestada num novo Claim; o convênio aceita ou nega cada item | 157 recursos, R$ 15.328,43 recuperados |
+| Fechamento (EOB) | Um por guia respondida: cobrado, glosado, recuperado e pago | 2.768 (2 parciais) |
+| Repasse | Regras gerais por hospital (config) e exceções sorteadas; fechamento mensal por médico e hospital | 67 regras, 1.950 fechamentos, 3.407 itens |
+| Pacientes | Só id de origem, sexo e ano de nascimento; nome, endereço e documentos não entram | 103 pacientes |
 
-O schema fica em [db/schema.sql](../db/schema.sql). A coluna "Sensível?" segue as categorias da §8. Todo `id` é `integer GENERATED ALWAYS AS IDENTITY`.
+Eventos datados depois da data de referência não existem: 29 guias ainda sem resposta, 2 recursos pendentes e os fechamentos de novembro de 2026 em aberto.
+
+## 7. Dicionário de dados
+
+O schema fica em [db/schema.sql](../db/schema.sql). A coluna "Sensível?" segue as categorias da §8. Todo `id` é `uuid`, derivado da chave natural da linha (`uuid5`, em [ids.py](../data_generator/etl/ids.py)): a mesma linha recebe o mesmo id em toda carga. Assim o `id` do médico que vai no token continua válido depois de recarregar o banco.
 
 ### Tabelas do banco
 
@@ -144,7 +159,7 @@ O schema fica em [db/schema.sql](../db/schema.sql). A coluna "Sensível?" segue 
 
 | Campo | Tipo | Descrição | Sensível? |
 |---|---|---|---|
-| `id` | integer | Identificador interno | Não |
+| `id` | uuid | Identificador interno | Não |
 | `source_id` | text, único | NPI do Synthea. Só para carga e rastreabilidade: nunca mostrado ao médico nem enviado ao LLM | Quase-identificador |
 | `name` | text | Nome brasileiro gerado pela Faker. **Não é único**: homônimos são possíveis | PII |
 | `crm_number` | text, só dígitos | Número do CRM (fictício) | PII |
@@ -156,7 +171,7 @@ O assistente nunca identifica um médico pelo nome, e sim pelo `id` que vem no t
 
 | Campo | Tipo | Descrição | Sensível? |
 |---|---|---|---|
-| `id` | integer | Identificador interno | Não |
+| `id` | uuid | Identificador interno | Não |
 | `name` | text, único | Nome do hospital | Não |
 | `cnpj` | char(14), único | CNPJ sem pontuação; aceita o formato alfanumérico | Não |
 
@@ -164,8 +179,8 @@ O assistente nunca identifica um médico pelo nome, e sim pelo `id` que vem no t
 
 | Campo | Tipo | Descrição | Sensível? |
 |---|---|---|---|
-| `physician_id` | integer → `physician` | Médico | Não |
-| `hospital_id` | integer → `hospital` | Hospital | Não |
+| `physician_id` | uuid → `physician` | Médico | Não |
+| `hospital_id` | uuid → `hospital` | Hospital | Não |
 
 Chave primária `(physician_id, hospital_id)`: o mesmo vínculo não entra duas vezes.
 
@@ -173,7 +188,7 @@ Chave primária `(physician_id, hospital_id)`: o mesmo vínculo não entra duas 
 
 | Campo | Tipo | Descrição | Sensível? |
 |---|---|---|---|
-| `id` | integer | Identificador interno | Não |
+| `id` | uuid | Identificador interno | Não |
 | `name` | text, único | Nome do convênio | Não |
 | `ans_code` | char(6), único | Registro ANS (fictício); `NULL` só no Particular | Não |
 
@@ -181,14 +196,118 @@ Chave primária `(physician_id, hospital_id)`: o mesmo vínculo não entra duas 
 
 | Campo | Tipo | Descrição | Sensível? |
 |---|---|---|---|
-| `id` | integer | Identificador interno | Não |
+| `id` | uuid | Identificador interno | Não |
 | `tiss_code` | text, 4 dígitos, único | Código TISS | Não |
 | `description` | text | Texto oficial da ANS, sem alteração | Não |
 | `denial_type` | text | `administrative` ou `technical` | Não |
 
-### Campos de origem (FHIR) das próximas tabelas
+**`patient`**: pacientes com pelo menos uma guia. Só o que a cobrança e a coerência das glosas precisam.
 
-Atendimentos e cobranças ainda não foram carregados. Os campos abaixo são os que vão alimentar essas tabelas.
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `id` | uuid | Identificador interno | Não |
+| `source_id` | text, único | Id do Patient no Synthea. Só para carga: nunca mostrado nem enviado ao LLM | Quase-identificador |
+| `gender` | text | `female` ou `male` | Quase-identificador |
+| `birth_year` | integer | Ano de nascimento (a data completa não entra) | Quase-identificador |
+
+**`claim`**: guias. A original vem de um Claim do Synthea (um atendimento); o recurso é uma nova guia que aponta para a original. Nunca alteradas depois da carga.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `id` | uuid | Identificador interno | Não |
+| `number` | text, único | Número da guia no prestador: `G0000001` (original) ou `R0000001` (recurso da `G0000001`) | Não |
+| `source_id` | text, único | Id do Claim no Synthea; `NULL` no recurso. Só para carga | Quase-identificador |
+| `related_claim_id` | uuid → `claim` | Só no recurso: a guia original | Não |
+| `physician_id` | uuid → `physician` | Médico do atendimento | Não |
+| `hospital_id` | uuid → `hospital` | Hospital; `(physician_id, hospital_id)` sempre existe em `physician_hospital` | Não |
+| `payer_id` | uuid → `payer` | Convênio | Não |
+| `patient_id` | uuid → `patient` | Paciente | Quase-identificador |
+| `encounter_class` | text | AMB, EMER, IMP, HH ou VR | Não |
+| `service_date` | date | Data do atendimento | Quase-identificador |
+| `submitted_at` | date | Data de envio ao convênio | Não |
+| `total_amount` | numeric(12,2) | Total cobrado (= soma dos itens) | Não |
+
+**`claim_item`**: itens da guia.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `id` | uuid | Identificador interno | Não |
+| `claim_id` | uuid → `claim` | Guia | Não |
+| `sequence` | integer | Número da linha; `(claim_id, sequence)` é único | Não |
+| `tuss_code` | char(8) | Código TUSS (tabela 22) | Saúde (LGPD) |
+| `description` | text | Texto do código na TUSS | Saúde (LGPD) |
+| `kind` | text | `consultation` ou `procedure` | Não |
+| `amount` | numeric(12,2) | Valor cobrado; no recurso, o valor contestado | Não |
+| `related_item_id` | uuid → `claim_item` | Só no recurso: o item original contestado | Não |
+
+**`claim_response`** e **`claim_response_item`**: resposta do convênio a cada guia (demonstrativo de análise), no máximo uma por guia. Guia sem resposta ainda está em análise.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `claim_response.claim_id` | uuid → `claim`, único | Guia respondida | Não |
+| `claim_response.received_at` | date | Data da resposta | Não |
+| `claim_item_id` | uuid → `claim_item`, único | Item respondido | Não |
+| `approved_amount` | numeric(12,2) | Valor aceito | Não |
+| `denied_amount` | numeric(12,2) | Valor glosado; `approved + denied` = valor do item | Não |
+| `denial_reason_id` | uuid → `denial_reason` | Motivo; preenchido se e somente se houve glosa | Não |
+
+**`explanation_of_benefit`** e **`explanation_of_benefit_item`**: fechamento de cada guia original respondida, refeito a cada carga a partir das guias e respostas. Os mesmos valores existem na guia inteira e por item.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `claim_id` / `claim_item_id` | uuid, único | Guia ou item original | Não |
+| `status` | text | Só na guia: `partial` enquanto há recurso sem resposta, senão `final` | Não |
+| `submitted_amount` | numeric(12,2) | Cobrado | Não |
+| `denied_amount` | numeric(12,2) | Glosado na primeira resposta | Não |
+| `recovered_amount` | numeric(12,2) | Recuperado em recurso | Não |
+| `paid_amount` | numeric(12,2) | `submitted − denied + recovered` | Não |
+| `denial_reason_id` | uuid → `denial_reason` | Só no item: motivo da primeira glosa | Não |
+
+As tabelas de repasse se chamam `payout_*`: *payout* é o termo usado em inglês para repasse, porque todos os nomes do banco são em inglês.
+
+**`payout_rule`**: regras de repasse. `physician_id` vazio é a regra geral do hospital; preenchido, é a exceção do médico, que precisa atender no hospital. Vigência `[valid_from, valid_to)`; `valid_to` vazio = vigente.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `id` | uuid | Identificador interno | Não |
+| `hospital_id` | uuid → `hospital` | Hospital | Não |
+| `physician_id` | uuid → `physician` | Médico da exceção; `NULL` na regra geral | Não |
+| `fee_percentage` | numeric(5,2) | Parte do valor que vai para o médico | Não |
+| `administrative_denial_percentage` | numeric(5,2) | Quanto da glosa administrativa o médico ainda recebe (100 = o hospital absorve) | Não |
+| `technical_denial_percentage` | numeric(5,2) | O mesmo para a glosa técnica | Não |
+| `valid_from`, `valid_to` | date | Vigência | Não |
+
+**`payout_statement`**: fechamento mensal de um médico em um hospital. `closed_at` vazio = mês em aberto. O fechamento do mês M fecha no dia 5 do mês seguinte; fechado, não muda mais.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `physician_id`, `hospital_id` | uuid | Médico e hospital | Não |
+| `reference_month` | date | Primeiro dia do mês; `(physician_id, hospital_id, reference_month)` é único | Não |
+| `closed_at` | date | Data de fechamento | Não |
+| `total_amount` | numeric(12,2) | Soma dos itens | Não |
+
+**`payout_item`**: cada evento de repasse de um item de guia original, com a memória de cálculo. `initial` vem com a primeira resposta; `adjustment`, com a resposta do recurso, quando ela muda o valor. A regra é sempre a vigente na data do atendimento.
+
+| Campo | Tipo | Descrição | Sensível? |
+|---|---|---|---|
+| `payout_statement_id` | uuid → `payout_statement` | Fechamento do mês do evento | Não |
+| `claim_item_id` | uuid → `claim_item` | Item da guia original | Não |
+| `payout_rule_id` | uuid → `payout_rule` | Regra aplicada | Não |
+| `kind` | text | `initial` ou `adjustment` | Não |
+| `event_date` | date | Data da resposta que gerou o evento | Não |
+| `item_amount` | numeric(12,2) | Valor cobrado do item | Não |
+| `approved_amount` | numeric(12,2) | Valor aceito naquele dia (inclui o recuperado) | Não |
+| `administrative_denied_amount`, `technical_denied_amount` | numeric(12,2) | Glosa em aberto naquele dia, pelo tipo do motivo | Não |
+| `base_amount` | numeric(12,2) | `approved + adm × adm% + téc × téc%` | Não |
+| `calculated_amount` | numeric(12,2) | `base × fee%`: quanto o item vale naquele dia | Não |
+| `previously_paid_amount` | numeric(12,2) | Repassado antes por esse item | Não |
+| `amount` | numeric(12,2) | `calculated − previously_paid` | Não |
+
+Exemplo: item de R$ 100 com glosa técnica integral num hospital que repassa 70% e paga 0% da glosa técnica. Na resposta, `initial` de R$ 0. Se o recurso recuperar os R$ 100, entra um `adjustment` de R$ 70 no fechamento do mês do recurso. Com glosa administrativa paga a 100%, o médico recebe R$ 70 já no `initial`, e a recuperação não gera ajuste.
+
+### Campos de origem (FHIR)
+
+Campos do Synthea que alimentam as tabelas acima e o que cada um tem de sensível. Útil para o mascaramento.
 
 ### Atendimento (Encounter)
 
@@ -197,7 +316,7 @@ Atendimentos e cobranças ainda não foram carregados. Os campos abaixo são os 
 | `id` | uuid | Identificador do atendimento | Não |
 | `subject.reference` | ref | Paciente | Quase-identificador (liga ao paciente) |
 | `subject.display` | text | Nome do paciente, copiado | **Sim (PII)** |
-| `class.code` | code | AMB (ambulatorial), EMER (emergência), IMP (internação), HH (domiciliar) | Não |
+| `class.code` | code | AMB (ambulatorial), EMER (emergência), IMP (internação), HH (domiciliar), VR (telemedicina) | Não |
 | `type[0]` | SNOMED | Tipo de atendimento | Saúde (LGPD) |
 | `reasonCode[]` | SNOMED | Motivo do atendimento | Saúde (LGPD) |
 | `period.start` / `period.end` | datetime | Início e fim | Quase-identificador |
@@ -330,19 +449,42 @@ Pelos testes ([tests/](../tests/)):
 - Todo médico tem 1 ou 2 hospitais distintos, todos do `config.py`.
 - O config é consistente: todo plano mapeado aponta para um convênio existente, cada convênio tem um perfil e todo motivo citado num perfil existe.
 
-### Após a adaptação (a implementar)
+### Guias e repasse, garantidas hoje
 
-- `valor_pago = valor_cobrado − valor_glosado`, por item e no total.
-- Total cobrado do EOB = total da Claim.
-- Soma dos repasses de um item = repasse recalculado com os valores atuais (ver ajustes por recálculo em [decisoes.md](decisoes.md)).
-- Para cada hospital, em qualquer data, existe exatamente uma regra geral vigente: sem sobreposição e sem buracos.
-- Para cada médico em um hospital, existe no máximo uma exceção vigente: sem sobreposição; buracos são permitidos, porque neles vale a regra geral.
-- Uma exceção de repasse só existe para um médico que atende naquele hospital.
+Pelo banco (restrições do schema):
+- O médico de toda guia atende no hospital da guia, e toda exceção de repasse é de um médico que atende no hospital (chave estrangeira para `physician_hospital`).
+- Aceito + glosado: `paid = submitted − denied + recovered` e `0 ≤ recovered ≤ denied ≤ submitted`, em cada EOB e em cada item.
+- Motivo de glosa preenchido se e somente se o valor glosado é maior que zero.
+- Regras de repasse do mesmo nível (geral do hospital, ou exceção do médico no hospital) nunca se sobrepõem (`EXCLUDE` com `daterange`). Como só há uma exceção por vínculo, cada médico tem no máximo uma exceção vigente; nos buracos vale a regra geral.
+- Em cada item de repasse: `approved + glosa adm. + glosa téc. = valor do item` e `amount = calculated − previously_paid`.
+- Só o recurso tem guia relacionada, e só a guia original tem `source_id`.
+
+Pela carga (consultas em [load_billing.py](../data_generator/etl/load_billing.py), que desfazem tudo se algo falhar):
+- Total da guia = soma dos itens; total do EOB = soma dos itens do EOB.
+- Toda resposta cobre todos os itens da guia, com `approved + denied` = valor do item.
+- Item de recurso contesta exatamente o valor glosado de um item da guia original, e o recurso é enviado depois da resposta.
+- EOB = primeira resposta + resposta do recurso, item a item; existe para toda guia original respondida e só para elas; é `partial` exatamente enquanto há recurso sem resposta.
+- Para cada hospital existe exatamente uma regra geral vigente em qualquer data a partir de 01/01/2021: sem buracos.
+- Todo item de repasse usa a regra mais específica vigente na data do atendimento.
+- **Soma dos repasses de um item = repasse recalculado com os valores atuais do EOB** (ver ajustes por recálculo em [decisoes.md](decisoes.md)).
+- Total do fechamento = soma dos itens; todo item cai no fechamento do mês do evento, do médico e do hospital da guia.
+
+Pelos testes ([test_billing.py](../tests/test_billing.py), [test_payout.py](../tests/test_payout.py)):
+- Mesma seed, mesmo resultado; a ordem da entrada não muda nada; tirar uma guia não muda o sorteio das outras.
+- Particular nunca é glosado; a taxa de glosa segue o perfil de cada convênio; os motivos respeitam as regras de coerência.
+- Nenhum evento depois da data de referência; eventos em ordem (envio, resposta, recurso, resposta do recurso).
+- Glosa administrativa paga a 100% e recuperada não gera ajuste; glosa técnica recuperada gera ajuste no mês do recurso.
 
 ## 10. Limitações conhecidas
 
 - **Um médico por organização:** cada organização do Synthea tem um único médico nos atendimentos, e cada atendimento tem um único participante. Agrupamos médicos em hospitais na camada de adaptação.
+- **Diálise concentrada:** a diálise (SNOMED `265764009`) responde por mais da metade dos itens de procedimento médico (1.126 sessões), mas vem de só 3 pacientes. Os médicos desses pacientes concentram uma fatia desproporcional dos honorários. Mantido como está, porque receita recorrente de nefrologista é realista; leve isso em conta em qualquer ranking de quem recebe mais.
 - **Sem glosa:** o Synthea não gera glosa. Os padrões de glosa da adaptação são fictícios, não estatísticas reais.
+- **Preços fixos e fictícios:** os mesmos preços valem de 2021 a 2026, sem reajuste anual, e não vêm de nenhuma tabela real.
+- **Uma consulta por atendimento:** a internação recebe uma única visita hospitalar, não uma por dia.
+- **Particular tratado como convênio:** a guia do Particular tem resposta e EOB como as outras, sempre sem glosa; na prática quem paga é o paciente.
+- **Recurso simplificado:** uma rodada só por guia, e o convênio aceita ou nega cada item inteiro.
+- **Volume pequeno por médico:** 208 médicos dividem 2.797 guias; muitos têm poucas guias por mês, então rankings e médias mensais oscilam bastante.
 - **Modelo americano:** valores em USD, planos americanos, procedimentos em SNOMED CT (sem TISS/TUSS) e coparticipação no lugar de glosa.
 - **Totais não reconciliam:** `Claim.total` não fecha com a soma das linhas, e a linha do atendimento nunca é adjudicada.
 - **Farmácia** sempre tem pagamento 0 e nenhuma adjudicação.
